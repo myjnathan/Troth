@@ -1,0 +1,34 @@
+Troth
+=====
+
+Troth is licensed under Apache-2.0 (see LICENSE).
+
+Portions of this project are adapted from dsh-ee
+(https://github.com/hikariming/dsh-ee), which is licensed under
+Apache-2.0. Copyright in the adapted portions remains with the dsh-ee
+contributors (© 2026 dsh-ee contributors).
+
+Adapted material includes, but is not limited to:
+
+- Client-side approval gating and argument summarization
+  (dsh-plugin/src/approval.ts)
+- Credential storage with a platform credential-service preference and a
+  permission-restricted file fallback (dsh-plugin/src/token.ts)
+- Device-code sign-in and authenticated HTTP client
+  (dsh-plugin/src/device.ts, dsh-plugin/src/http.ts)
+- Local extension SDK: MCP stdio service, server-side write confirmation,
+  content-free audit reporting, error-code discipline, and browser sign-in
+  cookie capture (extensions/sdk-local/src/)
+- Token lifecycle: issuance, introspection, refresh rotation with reuse
+  detection, and API client registration
+  (server/internal/api/{tokens,introspect,refresh,principal,clients}.go,
+  server/internal/store/tokens*.go)
+- Secret encryption, scope/RBAC intersection, short-lived JWT issuance, and
+  background-task leases
+  (server/internal/{secret,rbac,eejwt,lease}/)
+
+Each adapted file carries a header identifying its upstream source and the
+changes made. See docs/IMPLEMENTATION.md for the full adaptation map.
+
+Other third-party materials remain under their own licenses, and nothing in
+this file changes those licenses.
