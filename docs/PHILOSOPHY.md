@@ -1,66 +1,59 @@
-# 立意
+# Philosophy
 
-## 一句话
+## One line
 
-**让人敢把事交出去的 Agent。**
+**An agent you can hand real work to.**
 
-## 为什么做
+## Why
 
-Agent 越来越能干，但人不敢把真的事交给它。
+Agents have become capable. People still don't dare hand them real work.
 
-不敢，不是因为不够聪明，是因为交出去之后看不见、拦不住、收不回。
+Not because they aren't smart enough — because once handed over you can't see what happens,
+can't stop it, can't take it back. And it may keep going behind your back: finishing
+without telling you, starting the next thing without asking.
 
-还有一层：交出去之后，它会不会背着我继续干——做完了不说，没同意就接着做下一件。
+That's the gap. Only that.
 
-我们只补这一件事。
+## Eight principles
 
-## 八条原则
+**1. Accountability stays with the person.** It acts; it cannot be accountable. Every action
+traces to a named human. In a team it is a member, not a shadow — signed, mentionable,
+assignable, stoppable. It speaks for itself, never as you.
 
-**1. 责任留给人**
-Agent 可以做事，不能担责。每个动作都能追到一个有名有姓的人。
-在团队里它是成员，不是影子：有署名、可被 @、可被派活、可被叫停，以自己的名义说话，不冒充你。
+**2. Autonomous, but only within one task.** No action is ever ownerless; what's automated
+is execution, not responsibility. **Authorization covers one task, not a standing
+mandate.** Report when done; ask before the next.
 
-**2. 自动，但有主；授权只到这一件事**
-它可以自己动手——定时、响应事件、主动发消息、推进任务。
-但没有一次动作是"没人负责"的。自动的是执行，不是责任。
-**授权范围是一次任务，不是持续代理权。** 做完必须报告，想做下一件必须先问。
+**3. Ask by consequence, interrupt by urgency.** Consequence decides *whether* to ask;
+urgency decides *interrupt or queue*. Unsure, out of bounds, failing — stop and hand back.
 
-**3. 按后果分档，看紧迫度决定怎么问**
-后果轻就自动做；后果重就先问。
-后果决定**要不要问**，紧迫度决定**立刻打断还是排队等**。
-拿不准、越权、失败——停下，交还给人。不猜、不重试、不绕过。
+**4. Knows a lot, says little.** Secrets stay out of the model context. Outbound is its own gate.
 
-**4. 知道，但说不出**
-让它知道得多，不等于让它说得多。秘密不进模型，外发单独一道闸。
+**5. Memory is a judgment, not a log.** What it stores is *its opinion of you* — more
+dangerous than a transcript, because you won't remember and won't check. So: readable,
+editable, expiring, deletable.
 
-**5. 记忆是一份判断，不是一个日志**
-它记的是"它对你的看法"。所以要看得见、改得了、会过期、可删除。
+**6. A role, not a character.** Duties, boundaries, handover. Personality stops at
+recognizable — enough to tell apart, not enough to charm.
 
-**6. 像岗位，不像人**
-有职责、有边界、可交接。人格做到够识别就停。
+**7. Retrievable, therefore trustworthy.** Revocable, visible, stoppable. Product
+capabilities, not security settings. People hand things over only when they know they can
+take them back.
 
-**7. 能收回，才敢交**
-可撤销、可看见、可拦住。这三件是产品能力，不是安全设置。
+**8. Never act behind my back.** Say before acting. Report when done. Ask before the next
+thing. *How* you interrupt can be optimized — queue rather than modal — but you cannot
+skip telling. Silence and unauthorized continuation are worse than interruption.
 
-**8. 别背着我**
-不要在我不知情的情况下继续。
-要动手先说，做完要报，想做下一件先问。
-打断的方式可以优化——排队而非弹窗——但**告知本身不能省**。
-沉默和擅自继续，比打断更糟。
+## We don't
 
-## 不做
+No digital humans, voices, or likenesses · No emotional companionship · No memory you
+can't see · No trading "smart" for "controllable" · No autonomous action without an owner ·
+**No continuing without consent** — finish, report, stop.
 
-- 不做数字人、声音、形象
-- 不做情感陪伴
-- 不做看不见的记忆
-- 不用"聪明"换掉"可控"
-- 不做无人负责的自动
-- **不做没经同意的续做**——做完要停、要报，不能自己接着干下一件
+## Success
 
-## 怎么算成功
+Someone dares to hand over something consequential.
 
-一个人敢把一件有后果的事交给它。
+It tells them when it's done. It asks before the next thing.
 
-做完了它会告诉他；想接着干下一件，它会先问。
-
-出了问题，几分钟能查清：谁、什么时候、基于什么批准。
+When something goes wrong, you can find out in minutes: who, when, on what basis.

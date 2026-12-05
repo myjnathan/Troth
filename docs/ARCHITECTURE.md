@@ -1,429 +1,129 @@
-# 技术架构（目标）
+# Architecture
 
-> 2026-12-05 · **目标架构，非当前实现。** 实现开始后另写一份「当前实现」，两者分开——架构文档一旦混进愿望就会骗人。
->
-> **⚠️ 状态：待修订（2026-12-05）**
-> 本文写于用户需求分析之前。`docs/USER-REQUIREMENTS.md` 指出三个未验证的前提——企业是否接受「员工有一个它看不见的 Agent」、责任层能否单独定价、单一用户是否具有普遍性。
->
-> **2026-12-05 访谈已推翻本文两处**：
-> 1. **§5.1 两维分档的「中风险：先做后报」是错的**——用户原话「没经我的同意就继续做」正是这一档。授权粒度应为**一次任务**：任务内步骤可自动，完成必报，下一件必问。
-> 2. **§7.1「审批不阻塞主线」的设计动机需要重述**——原动机是「少打断」，真实痛点是「不告知 + 擅自继续」。排队仍然对，但**告知不能省**。
->
-> **在这些问题有答案之前，本文的技术决策是待验证的假设，不是结论。** 需求确定后需回改。
+> **Target state, not current.** Needs revision against [Requirements](REQUIREMENTS.md):
+> the "do then report" tier violates F2; the motivation was "interrupt less" when the real
+> pain is "act behind my back".
 
----
+## 1. Core tension
 
-## 1. 基本矛盾
+The client plugin runs in the user's own profile — **whoever installs it administers that
+machine**. So it cannot prove identity, keep tamper-proof audit, or be revoked remotely.
 
-插件跑在员工自己的 profile 里，**安装它的人就是这台机器的管理员**。于是企业要的四件事，插件自己证明不了：
+**Client does experience; server does trust.** Approval cards render client-side, but the
+real gate is server-side, decided by **token type**, not headers:
 
-| 企业要什么 | 插件能做到吗 | 为什么 |
+| Token | Server-side write confirmation |
+|---|---|
+| Our own plugin | Fast path — client has an approval card |
+| Any other harness | **Every write needs human confirmation** |
+
+A client ignoring approval hooks degrades automatically. Server stays thin: **issue
+identity, collect audit, revoke.**
+
+## 2. Memory
+
+| What | Where | Why |
 |---|---|---|
-| 身份：替谁办事 | 只能自报 | 没有可信签发方，员工可改配置自称是别人 |
-| 审批：高危动作先问人 | 能 | 但审批证据只在本地，可删改 |
-| 审计：不可篡改 | 只能本地留痕 | 员工可删本地日志 |
-| 撤销：离职处置 | 做不到 | 本地无法被远程吊销 |
+| Structured metadata | `storageDomain` | Platform owns lifecycle, versions, validation |
+| Search index | `node:sqlite` + FTS5 | `storageDomain` is KV — it cannot search |
 
-**解法：客户端只负责体验，服务端负责可信。**
+Verified on Node 22: no flag needed, FTS5 and trigram both work. The platform already
+ships a FTS5 backend with zero native dependencies.
 
-审批卡在客户端弹，但**真正的闸门在服务端**——服务端按令牌类型决定要不要二次确认：
+**CJK tokenization is a hard gate.** `unicode61` treats a whole CJK sentence as one token
+(zero word hits); `trigram` returns zero hits under 3 characters, so two-character names
+are unfindable. **Without a tokenization layer, CJK search does not exist.** Bigram at
+write time. Performance is fine — 200k entries, 15 MB, 1.6–3.6 ms.
 
-| 令牌类型 | 服务端写确认 |
-|---|---|
-| 本插件签发 | 客户端有审批卡，走快捷语义 |
-| 其他 harness 接入 | **写操作一律要人在网页人工确认** |
+Rules: filter with `WHERE` *before* `MATCH` (reversing leaks). Append-only with `valid_to`,
+never physical delete. Writes gated by trust level. Personal memory invisible to the org.
 
-判定只看令牌属性，不看请求头。**员工改本地插件、或换别的 harness 接入，拿到的令牌会自动降级**——绕不过去。
+**Ownership decides visibility** — set at write time, never inferred. Personal and
+organizational memory hard-isolated; neither bleeds into the other.
 
-这个矛盾不是靠"相信插件"解决的，是靠让不可信客户端自动降级解决的。
+## 3. Approval
 
----
+Consequence decides *whether* to ask; urgency decides *interrupt or queue*:
 
-## 2. 平台已有能力
-
-不重复造轮子。以下已核实可用：
-
-| 能力 | 用途 |
-|---|---|
-| `agentPresets` | preset 即蓝图：岗位、能力、策略 |
-| `approval` | 审批闸门；fail-closed；ask 与结果成对写日志 |
-| `tools.guard` / `restrict` | 同步拒绝 / 按 agent 隐藏工具 |
-| `tools.pre-execute` 返回 `ask` | 需要异步决策时用它 |
-| `systemPrompt.section` | 人设与职责注入 |
-| `storageDomain` | 记忆持久化底座 |
-| `credentials` | 凭据托管，不进模型上下文 |
-| `schedule` | 7 种时制、3 种投递目标、投递历史、暂停、冲突检测、最小间隔 |
-| `agentTeams` | 任务板：依赖、写作用域、claim/release、CAS |
-| `subagents` | 命名 provider 注册表 |
-| `userQuestions.askTimed` | 带超时的用户决策 |
-
-**一条平台铁律**：会话日志是唯一事实来源，插件内存只是派生缓存。记忆、审计都必须能从会话事件重建。
-
----
-
-## 3. 总体结构
-
-```mermaid
-flowchart TB
-  subgraph C["员工机器"]
-    P["Troth 插件"]
-    H["Harness<br/>DSH / Claude Code / …"]
-    P --- H
-  end
-  subgraph S["薄服务端"]
-    I["身份签发"]
-    A["审计收集"]
-    R["撤销与策略下发"]
-  end
-  C -->|三个接口| S
-```
-
-**薄服务端只做三件事**：签发身份、收集审计、执行撤销。不是网关，是三个接口。
-
-**客户端永远假设自己不可信**——它上报的数据服务端要验，它请求的动作服务端要授权。
-
----
-
-## 4. 身份
-
-### 4.1 蓝图 + 实例
-
-- **蓝图**：一种 Agent 蓝图的岗位、能力、等级、默认授权。管理员在蓝图上预授权。
-- **实例**：某个员工的某个 Agent。有 Agent ID、委托人、部门、赞助人、生效期、状态。
-
-**实例不能自己申请权限。** 要加能力，改蓝图，管理员批。
-
-### 4.2 审计双身份
-
-每条事件同时带员工 ID 与 Agent 实例 ID。这是"责任不转移"的技术落点。
-
-### 4.3 赞助人
-
-员工离职时，实例归属转给他的经理；超过 N 天不活跃自动禁用。
-
-### 4.4 令牌
-
-| 设计 | 做法 |
-|---|---|
-| 前缀区分类型 | 接入 / 刷新 / 第三方各有前缀 |
-| 自省只返回元数据 | 绝不返回哈希、明文、加密值 |
-| 失效带可解释原因 | `expired` / `revoked` / `user_disabled` / `not_found` |
-| 自省不算使用 | 不更新 `last_used_at`，不触发滑动续期 |
-| 失效返回 200 + `active:false` | 不是 401，方便客户端决定重新登录 |
-| 刷新令牌默认关闭 | 开启后一次性轮换 |
-| 复用检测 | 旧刷新令牌再次出现 = 泄漏被重放 → **吊销整个令牌族** + 高危审计 |
-| 刷新不继承管理权限 | 管理范围要本人重新开启 |
-
----
-
-## 5. 审批
-
-### 5.1 两维分档
-
-后果决定**要不要问**，紧迫度决定**立刻打断还是排队**：
-
-| | 不紧迫 | 紧迫 |
+| | Not urgent | Urgent |
 |---|---|---|
-| **后果轻** | 自动做，事后可见 | 自动做 |
-| **后果重** | **挂起排队，不打断** | 立刻打断 |
+| Light | just do it | just do it |
+| Heavy | **queue** | interrupt now |
 
-判据：`行动等级`（只读 / 写入 / 对外发送 / 执行命令）× `数据密级` × `Agent 等级`，再叠加紧迫度（是否正在造成损害）。
+Modal interruption is reserved for "damage is happening now."
 
-中断式弹窗只留给"正在造成损害"的情况。
+**Exact terms, not a vague yes/no:** `operation_id`, `revision` (changed terms invalidate
+old approvals), `summary` (plain language; **no links, images, HTML**), `terms`,
+`expires_at`. **At-most-once.** Distinguish `approver=user` from `approver=agent` — the
+latter cites a prior instruction. **Text from outside is never the user's approval.**
 
-### 5.2 精确条款
+Cards show only what a decision needs, truncated. Not the whole JSON.
 
-需要确认时，给一张条款卡，不是笼统的"是否允许"：
+**Unsure, out of bounds, failing → stop and hand back.**
 
-| 字段 | 作用 |
-|---|---|
-| `operation_id` | 标识这个动作 |
-| `revision` | 条款版本。**条款一改，旧批准自动失效** |
-| `summary` | 人能独立据以决策的平实语言。**禁止渲染链接、图片、HTML**——防止决策时被带去别处 |
-| `terms` | 结构化精确参数，给机器核 |
-| `expires_at` | 过期时间 |
+## 4. Approval must not block the main line
 
-**批准后最多执行一次**（at-most-once）：重试不会重复执行。
+Platform `ask` suspends the whole turn. Instead: dispatch the action needing approval to a
+subagent; the main agent keeps working. Board marks it `needs you`. States: `needs you` /
+`working` / `done` / `failed`. 30-minute timeout denies. **Interruption count is tracked
+and visible.**
 
-**区分两种批准**：`user`（人点的）与 `agent`（Agent 依用户事先指令代批）。后者必须能引用那条事先指令。
+## 5. Communication
 
-**来自外部的文字永远不等于用户的批准。**
+> **Identity determines retractability.** Messages sent as a person cannot be retracted via
+> API; only bot-sent ones can. An agent speaking for itself can take it back; one that
+> impersonates cannot.
 
-### 5.3 审批框只展示判断所需
+Reply when mentioned → allowed, signed. Proactive group post → needs approval. Draft
+email/doc → allowed, **saved not sent**. Create group / add members → denied or approved.
+Impersonate → **never**.
 
-只挑最能说明"对谁做什么"的几个参数（标识、对象、决策、原因），每项截断 60 字符。
+Idempotency key on every send. Irreversible actions marked. Batch threshold.
 
-**不倒整个 JSON。** 审批框要让人能判断，不是让人读参数。
+## 6. Audit
 
-### 5.4 超时
+Hash chain over: agent actions, memory read/write/delete, approval decisions and basis,
+notification triggers, scheduled deliveries.
 
-审批卡 30 分钟过期，超时按拒绝处理。不无限等待。
+**Metadata, never content.** Must answer "what left the company" — where, how much, what
+classification, blocked or not — recording no bodies or summaries.
 
-### 5.5 硬规则
+This is what lets a person have a private agent inside a company: **the org verifies it
+follows the rules without reading what it remembers.**
 
-**失败、越权、低置信度——停下交还给人。不猜、不重试、不绕过。**
+## 7. Compliance
 
-### 5.6 权限要可解释
+Four red lines, globally applicable: **always identify as an agent**; **no emotional
+companionship**; **label generated output** per jurisdiction; **no voice or likeness
+cloning**. Details vary (EU AI Act, US state law, China generative-AI and deep-synthesis
+rules, sector rules) — **local review required before deployment.** The red lines are not
+negotiable; the implementation is.
 
-员工要能知道"**我的 Agent 为什么没有这个能力**"。权限系统只说"不行"建立不了信任。
+## 8. Blocking probes before any code
 
----
+1. **Dependency declaration trap** — a newer service declared `required: false` in inject
+   can leave the plugin stuck in `pending` on older platforms. Take new services at
+   runtime, degrade if absent. **Fix before the first line.**
+2. **Can approval really avoid blocking?** If dispatch-to-subagent does not free the main
+   agent, the design changes.
+3. **Session log ↔ memory** — the platform refuses unknown appended event types, so memory
+   lives in its own store with only references in the session.
 
-## 6. 记忆
+## 9. Reuse
 
-### 6.1 存储选型（探针已跑，2026-12-05）
+[dsh-ee](https://github.com/hikariming/dsh-ee) (Apache-2.0): approval gating and argument
+summarization, credential storage, device-code sign-in, local extension SDK (MCP stdio,
+server-side write confirmation, content-free audit reporting, browser sign-in cookies),
+server token lifecycle. See [NOTICE](../NOTICE). Not reused: model gateway, MCP gateway,
+knowledge base, data hub, npm registry, capability hub — other products' territory.
 
-两个候选，**都要用**：
+Platform capabilities (don't rebuild): presets, approval, tools guard/restrict/pre-execute,
+systemPrompt, storageDomain, credentials, schedule, agentTeams, subagents, userQuestions.
 
-| 存什么 | 用什么 | 为什么 |
-|---|---|---|
-| 结构化元数据（身份、记忆条目、审计引用、审批记录） | 平台 `storageDomain` | 平台管生命周期、版本、按 schema 校验记录、单域单开；调用方持有句柄并负责 `close()` |
-| 全文检索索引 | 自持 SQLite（`node:sqlite`） | `storageDomain` 是 **KV 表存储，做不了检索** |
+## Sources
 
-**`node:sqlite` 已验证可用**（Node 22.18，无需 flag）：
-
-| 项 | 结果 |
-|---|---|
-| FTS5 | ✅ 可用 |
-| trigram 分词器 | ✅ 可用 |
-| SQLite 版本 | 3.50.2 |
-| 警告 | 仅 ExperimentalWarning，不影响功能 |
-
-**而且平台自己就这么干**——`@deepseek-ai/dsh-session-query-sqlite` 的描述是「Concrete ctx.sessionQuery backend with SQLite FTS5 search」，依赖里**没有任何原生 SQLite 库**。这条路在插件运行时已被验证。
-
-> 代价：`node:sqlite` 是实验特性，API 可能变。需要在 M0 里锁死用法并加一层薄封装。
-
-### 6.2 数据模型
-
-```text
-storageDomain（结构化）
-  memories：owner / agent / scope / type / classification
-          / source_ref / valid_from / valid_to / created_by / approved_by
-SQLite（检索）
-  FTS5 外部内容索引，写入时 bigram 预分词，不复制原文
-```
-
-### 6.3 四条铁律
-
-1. **先过滤再匹配**：`WHERE` 做权限与密级过滤，再 `MATCH`。顺序反了就是权限泄漏。
-2. **追加式 + 失效标记**：不物理删除，用 `valid_to`。天然契合哈希链。
-3. **写入绑信任等级**：受管级可自写"内部"及以下偏好；更高密级进待审批队列。
-4. **个人记忆私有**：默认对管理员不可见。审计只记"做了什么"，不记"聊了什么"。
-
-### 6.4 中文必须自己分词
-
-**已实测**：
-
-| 项 | 结果 |
-|---|---|
-| 规模 | 20 万条中文记忆 → 15.2 MB；命中 1.6–3.6 ms；BM25 top-5 排序 13–39 ms |
-| `unicode61` | 把整句中文当**一个 token**，词级查询 **0 命中** |
-| `trigram` | 少于 3 字符的查询 **0 命中**，两字人名查不到 |
-
-**结论：性能不是问题，中文分词是硬门槛。** 不做分词层，中文记忆检索等于不存在。写入时 bigram 切片是最省事的解法。
-
-向量的真正拐点是**语义改写召回**与**多跳关系**，不是数据量。第一版不引入向量库。
-
-### 6.5 归属与可见性（2026-12-05 访谈确认）
-
-**[证据]** 公司要的是**看得见行为**（动作、系统调用、数据流向），不是看得见内容。同时 Agent **应该**持有个人私有上下文（PAI）。
-
-两者能同时成立的前提是：**记忆带归属标签，归属决定可见性。**
-
-| 归属 | 例子 | 公司可见 | 员工可见 |
-|---|---|---|---|
-| **个人** | PAI、个人目标、历史教训、私人上下文 | ❌ 不可见 | ✅ 可读可改可删 |
-| **岗位 / 公司** | 工作上下文、文档摘要、团队知识 | ✅ 可审计 | ✅ |
-
-**两条硬约束**：
-
-1. **个人记忆与公司记忆硬隔离** —— 不能互相渗透。否则要么私人上下文漏进公司产出，要么公司数据落进私人记忆。
-2. **归属由写入时决定，不由读取时推断** —— Agent 不能自己判断"这条像不像公司数据"。
-
-> 这比原先的「个人记忆 vs 团队记忆」更准确：分界线不是「谁的」，而是**「公司能不能看」**。
-
-### 6.6 形态
-
-- **记忆即文件**：可读、可改、可删，不是黑箱向量库
-- **小画像常驻 + 按需展开**：常驻的只有"这个人是谁、偏好什么"，其余按需检索
-- **个人 / 团队分层**：个人学到的留在个人；面向团队的先变建议，审核后才生效
-
----
-
-## 7. 自主、协作与沟通
-
-### 7.1 审批不阻塞主线
-
-**问题**：平台侧 `ask` 会挂起整个 turn。用打断换安全，代价是 Agent 停摆。
-
-**解法**：把需要审批的动作派给子 Agent。
-
-```text
-主 Agent（协调者）
-  ├─ 任务 A：需要审批 → 派子 Agent → 挂起等审批 → 主线不受影响
-  ├─ 任务 B：继续做
-  └─ 任务 C：继续做
-```
-
-子 Agent 挂起时，任务板上该任务标为「需要你」，主线继续。
-
-**「需要你」是跨 harness 的统一队列**，不是每个 harness 各自弹窗：
-
-| 状态 | 含义 |
-|---|---|
-| `needs you` | 等待决策，附精确条款卡 |
-| `working` | 正在做 |
-| `done` / `failed` | 结束 |
-
-**打断次数要计数并可见。** 「本周打断你 N 次」是显式指标，也是验收线。
-
-### 7.2 自主执行
-
-底座是平台的定时任务（7 种时制、3 种投递目标、投递历史、暂停、冲突检测、最小间隔）。要加五道闸：
-
-| 闸 | 为什么 |
-|---|---|
-| 每个自动任务必须有主 | 记录创建人与责任人；责任人离职则任务暂停，转赞助人 |
-| 投递前过后果分档 | 定时不等于免审批 |
-| 防循环 | Agent 自己的写入不能触发自己的任务 |
-| 通知节流 | 只在有实质新信息或需要人输入时才通知 |
-| 任务可被看见与叫停 | 所有自动任务在一处列出，可暂停、可删；不能藏在后台 |
-
-### 7.3 团队协作
-
-底座是共享任务板（依赖、写作用域、负责人、就绪态、CAS 防并发）。要加的闸：
-
-- **Agent 只能 delegate，不能当 owner。** 任务可以派给它，负责人始终是人。
-- **Agent 不能成为项目成员或项目负责人。**
-- **写作用域只收紧**：声明的范围必须落在授权范围内，越界要拒。
-- **每次派活建一个可见的会话**：生命周期与状态对用户可见。"它在干什么"随时可查。
-- **交接带完整上下文**：任务转手或升级给人时，附上已做的事、卡在哪、依据是什么。
-- **团队记忆要审核**：个人学到的留在个人；面向团队的先变建议，批了才生效。
-
-### 7.4 沟通管理
-
-风险最高的一块——**说话比动手更难收回**。
-
-**核心规则：以自己的名义说话，不冒充人。**
-
-**这条有机制层面的理由**：以个人身份发的消息无法通过 API 撤回，只有机器人身份发的能撤回。所以——
-
-> 以 Agent 自己的身份说话，说错了还能收回；冒充本人说话，说错了收不回。
-
-**动作分级**：
-
-| 动作 | 默认策略 |
-|---|---|
-| 私聊回复 / 群里被 @ 后回复 | 允许，带署名 |
-| 主动在群里发消息 | 需确认 |
-| 起草邮件 / 文档 | 允许，**存草稿不发出** |
-| 拉人入群 / 建群 | 拒绝，或需确认 |
-| 冒充本人发言 | **永远拒绝** |
-| 参会并总结 | 允许，但纪要需人过目才发出 |
-| 改文档 / 发工作通知 | 按 §5.1 分档 |
-
-**三条工程约束**（成本低、收益高）：
-
-1. **幂等键**——发送入口强制带，防重复发送
-2. **不可逆动作显式标注**——执行前必须让人确认（审批决策、解散群、删除）
-3. **批量阈值**——单批超过 N 条须人确认
-
-**署名**：每条 Agent 消息必须可识别为 Agent 发出。合规硬要求，也是信任基础。
-
-**防打扰**：冷却期、摘要合并、负责人队列。
-
----
-
-## 8. 审计
-
-**哈希链**，覆盖五类事件：
-
-1. Agent 的每个动作（谁、什么时候、调用了什么）
-2. 记忆的写入 / 读取 / 删除
-3. 审批决定及其依据
-4. 主动通知的触发原因
-5. 自动任务的每次投递
-
-### 8.1 记什么、不记什么（2026-12-05 访谈确认）
-
-**[证据]** 公司要的是**看得见行为**——动作、系统调用、数据流向，不是看得见内容。
-
-这条要求比「记动作」更具体：它必须能回答「**什么东西离开了公司**」。而工具调用的**参数里可能含内容**（比如发邮件的正文），所以要区分：
-
-| 审计记 | 审计不记 |
-|---|---|
-| 工具名、时间、调用者（员工 ID + Agent 实例 ID） | 参数原文 |
-| 目标系统 / 端点 | 返回内容 |
-| **密级标签、数据量级、是否被拦** | 正文、摘要、记忆内容 |
-| 记忆的归属（个人 / 公司）与读写类型 | 个人记忆的内容 |
-
-**外发动作必须能回答四个问题**：往哪发了、多大、什么密级、拦没拦——但不能记正文，否则就变成了内容监控。
-
-### 8.2 为什么这样切
-
-这一条是产品的护城河，也是让「员工可以有一个私人 Agent」在企业里成立的前提：
-
-> **公司能验证它守规矩，但看不见它记了什么。**
-
-导出可离线验真。
-
----
-
-## 9. 里程碑
-
-| 阶段 | 内容 | 出口标准 |
-|---|---|---|
-| M0 探针 | 验证 7 件事（见 §10） | 探针报告，不通过就改方案 |
-| M1 单机可用 | preset + 记忆 + 本地审批 + 人设 | 本人日常真用；中文记忆检索可用 |
-| M2 自主与协作 | 自动任务 + 团队任务板 + 沟通闸门 + 「需要你」队列 | 定时任务可被看见/叫停；审批不阻塞主线；不冒充人 |
-| M3 企业骨架 | 薄服务端：身份签发 + 审计上报 + 撤销 | 员工离职可远程禁用；审计链可离线验真 |
-| M4 企业可用 | 蓝图管理、赞助人、记忆审批队列、合规四件套 | 一个真实部门试用 |
-
-**先做 M1 再做 M2。** M1 不做完，后面都是空转。
-
----
-
-## 10. 必须先验证的七个探针
-
-1. **preset 能否承载完整 Agent 蓝图**：persona + 工具子集 + 策略 + 插件，装一个 preset 是否真的隔离出"另一个人的 Agent"。
-2. **审批服务的真实粒度**：策略只有 `ask`/`never` 两档、结果只有 `allowed-once`——**能不能表达"这一类要问、那一类直接拒"？** 需确认是否要靠 `tools/pre-execute` 配合。
-3. **bigram 分词的实际检索质量**：给定真实个人语料，能不能召回；索引膨胀多少。
-4. **会话日志 → 记忆/审计的重建路径**：平台不许插件随便追加新事件类型，否则会话无法重开。记忆必须走独立存储，只把"引用"写进会话。**这条最容易踩坑。**
-5. **定时任务 + 任务板的组合**：投递到新会话时任务板可见性如何？最小间隔是否够防刷屏？
-6. **插件依赖声明的兼容性陷阱**：在依赖声明里写 `required: false` 的新服务，会让整个插件在旧版平台上**卡死在 pending**（登录、目录全部 404）。新服务一律运行时取值，没有就降级。**写第一行代码前就要定这条规矩。**
-7. **审批能否真的不阻塞主线**：验证「派子 Agent → 挂起 → 主 Agent 继续」可行。这是注意力假设的技术前提，做不到就要改设计。
-
----
-
-## 11. 待确认
-
-**已定（2026-12-05）**：**接受薄服务端。** 身份签发、审计收集、撤销三件事由服务端权威承担；客户端只做体验。这是「面向企业员工」这个范围的前提。
-
-**仍待定**：
-
-1. 服务端复用企业已有 IdP，还是自建账号？
-2. M1 先服务自己，还是直接找一个真实员工试点？
-3. 合规四件套要不要写进 preset 的校验？（建议写死——文档约束会被绕过，代码约束不会）
-4. **沟通渠道先接哪个？**（飞书 / 钉钉 / Slack / 邮件）——决定 M2 的连接器工作量。
-
----
-
-## 参考来源
-
-| 设计决定 | 来源 |
-|---|---|
-| 双层写保护、令牌类型决定信任等级、审批框只展示关键参数、权限可解释 | [dsh-ee](https://github.com/hikariming/dsh-ee) · [token-lifecycle.md](https://github.com/hikariming/dsh-ee/blob/main/docs/token-lifecycle.md) · [dsh-plugin/src/approval.ts](https://github.com/hikariming/dsh-ee/blob/main/dsh-plugin/src/approval.ts) |
-| 令牌自省、复用检测吊销令牌族、刷新不继承管理权限 | [dsh-ee token-lifecycle.md](https://github.com/hikariming/dsh-ee/blob/main/docs/token-lifecycle.md) |
-| 依赖声明导致插件卡死 | [dsh-ee dsh-plugin/src/index.ts](https://github.com/hikariming/dsh-ee/blob/main/dsh-plugin/src/index.ts) |
-| 精确条款审批、`revision`、at-most-once、`summary` 禁渲染链接、`approver` 区分 | [Personal Agent Protocol v1.0](https://personalagentprotocol.org/docs/1.0/spec) · [Operations 扩展 v3](https://personalagentprotocol.org/docs/1.0/extensions/operations) |
-| 蓝图 + 实例、实例不能自行同意、赞助人转移、默认不活跃策略、审计双身份 | [Microsoft Entra Agent ID](https://learn.microsoft.com/en-us/entra/agent-id/agent-identities) |
-| Agent 只能 delegate 不能当 assignee、不能当项目负责人、派活建可见会话 | [Linear Agents 开发文档](https://linear.app/developers/agents) |
-| 审批卡 30 分钟过期、后台邮件存草稿不发出 | [Grok Bot 审批与安全](https://docs.grok.com/grok-bot/approvals-security-and-privacy) |
-| 通知节流、审批分层级、tainted egress | [Muse 安全架构](https://muse.ai/blog/security-and-safety-for-ai-agents-our-approach-with-muse) |
-| 记忆即文件、小画像常驻、追加式失效 | [Claude Code 记忆](https://code.claude.com/docs/en/memory) · [Muse 安全与隐私](https://muse.ai/security-and-privacy) |
-| FTS5 中文分词实测、20 万条性能数据 | 本项目实测 · [SQLite FTS5 文档](https://sqlite.org/fts5.html) |
-| 团队记忆需审核、个人记忆私有 | [Grok Bot 管理员指南](https://grok.com/guides/bot/grok-bot-for-admins) |
-| 身份决定可撤回性、幂等键、不可逆标注、批量阈值 | 本机 `dws` 技能（钉钉产品能力描述） |
-| 身份按 bot/user 硬切、群管理按角色门禁 | 本机 `lark-*` 技能（飞书产品能力描述） |
-| 审批等待不打断、「需要你」队列、竞速、额度可见、休眠 | [Orca 文档](https://orca.dev/docs) · [Orca Bots](https://orca.dev/docs/bots) |
-| 平台能力清单 | DSH 运行时 `cordis_inspect` 实查 |
+Token-typed trust, two-layer write protection, dependency trap: [dsh-ee](https://github.com/hikariming/dsh-ee) ·
+Exact-terms approval: [Poppy Operations v3](https://personalagentprotocol.org/docs/1.0/extensions/operations) ·
+Blueprint + instance, sponsor transfer, dual-identity audit: [Entra Agent ID](https://learn.microsoft.com/en-us/entra/agent-id/agent-identities) ·
+Delegate not assignee: [Linear](https://linear.app/developers/agents) ·
+"Needs you" queue: [Orca](https://orca.dev/docs) · Platform contracts: DSH runtime inspection

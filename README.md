@@ -1,92 +1,41 @@
-# Troth · 司托
+# Troth
 
-> **跨 harness 的 Agent 身份、记忆与责任层。**
-> 状态：**立项 · 业务与技术架构已定 · 待开工**（2026-12-05）
-> 已定：**独立生意** · **通用行业** · **跨 harness**（DSH 首发，Claude Code 等后续）
+**An agent you can hand real work to.**
 
-**命名**：司（职司、岗位）+ 托（托付、受托）= 受托于某岗位者。
-英文 **Troth** 意为信义、誓约。中文名说它是什么，英文名说它凭什么。
-`司` 这个字本身就排除了拟人——它指「担任某职」，不是「像某个人」。
+Cross-harness identity, memory, and accountability layer for personal agents. Your agent
+has an identity, remembers you, can be held to account, and can be revoked — whichever
+harness you use.
 
----
+Agents have become capable. People still don't dare hand them real work — not because
+they're not smart enough, but because once handed over you can't **see** what happens,
+can't **stop** it, and can't **take it back**. And it may keep going behind your back.
 
-## 定位
+## Principles
 
-**跨 harness 的 Agent 身份、记忆与责任层。**
+1. **Accountability stays with the person.** It acts; it cannot be accountable. Every action traces to a named human.
+2. **Autonomous, but only within one task.** Authorization covers one task, not a standing mandate. Report when done; ask before the next.
+3. **Ask by consequence, interrupt by urgency.** When unsure, out of bounds, or failing: stop and hand back.
+4. **Knows a lot, says little.** Secrets stay out of the model. Outbound is a separate gate.
+5. **Memory is a judgment, not a log.** So it must be readable, editable, expiring, deletable.
+6. **A role, not a character.** Duties, boundaries, handover. Personality stops at recognizable.
+7. **Retrievable, therefore trustworthy.** Revocable, visible, stoppable — product capabilities, not security settings.
+8. **Never act behind my back.** Say before acting, report when done, ask before the next thing.
 
-让企业员工的 Agent 有身份、有记忆、可问责、可撤销——不管他用的是 DSH、Claude Code 还是别的。
+## Docs
 
-一个员工可能同时用 DSH、Claude Code、Cursor。如果记忆和身份跟着工具走，就碎片化了。我们让「我的 Agent」跨工具存在。
-
----
-
-## 文档
-
-| 文档 | 内容 |
+| | |
 |---|---|
-| [**立意**](docs/PHILOSOPHY.md) | 八条原则、五条不做。**最重要的一份，改动它要先讨论。** |
-| [**业务架构**](docs/BUSINESS-ARCHITECTURE.md) | 参与者与价值流、业务模式、能力地图、注意力预算、分层义务、关键场景、边界、扩张路径、战略风险 |
-| [**技术架构**](docs/ARCHITECTURE.md) | 基本矛盾与解法、平台能力、身份、审批、记忆、自主协作沟通、审计、里程碑、七个探针 |
-| [**合规清单**](docs/COMPLIANCE.md) | 四条红线、法规清单、待办 |
+| [Philosophy](docs/PHILOSOPHY.md) | What we believe and refuse |
+| [Requirements](docs/REQUIREMENTS.md) | Who it's for, what it must do, priority |
+| [Architecture](docs/ARCHITECTURE.md) | Key decisions and constraints |
 
-三份架构文档的正文只说我们的决定，**来源统一标注在各自的「参考来源」节**。
+## Status
 
----
+Pre-implementation. Research and requirements done; architecture needs revision against
+requirements. Not production-ready. See [Requirements](docs/REQUIREMENTS.md) §6 for open
+questions.
 
-## 两个设计前提
+## License
 
-**一、插件不可信**
-
-插件跑在员工自己的 profile 里，安装者就是管理员。所以身份、审计、撤销这三件事插件自己证明不了。
-
-解法：客户端只负责体验，**真正的闸门在服务端，且由令牌类型决定**——不认审批钩子的客户端会自动降级为"每笔写操作都要人确认"，绕不过去。
-
-**二、注意力是预算**
-
-大多数 Agent 产品假设人的注意力免费且随时可用。我们按相反的假设设计：
-
-- 需要决策时，Agent **等待**，不打断
-- 主线不被审批阻塞——一个任务等审批，其他继续跑
-- 打断次数必须可见。一个每周打断你五十次的 Agent 是失败的，不管它多能干
-
----
-
-## 边界
-
-**只做一件事：Agent 作为责任实体的身份、记忆、责任、撤销——并让它跨 harness 存在。**
-
-不做：模型网关、MCP 网关、npm 源、知识库、通用聊天助手——这些是别人的地盘或打不过的免费功能。
-
----
-
-## 下一步
-
-1. **确认薄服务端**——不接受就只能做纯自用版
-2. **跑七个探针**（见技术架构 §10），其中两条最容易踩坑：会话日志与记忆的对账路径、依赖声明导致插件卡死
-3. **M1 单机可用**：preset + 记忆 + 本地审批 + 人设。出口标准是**你自己天天用**
-
----
-
-## 目录
-
-```text
-Troth/
-├── README.md
-└── docs/
-    ├── PHILOSOPHY.md              # 立意
-    ├── BUSINESS-ARCHITECTURE.md   # 业务架构（目标）
-    ├── ARCHITECTURE.md            # 技术架构（目标）
-    └── COMPLIANCE.md              # 合规清单
-```
-
-实现开始后新增 `docs/CURRENT.md` 写**当前实现**——与目标架构分开，不混在一起。
-
----
-
-## 调研方法备注
-
-`web_search` 在本环境不可用（HTTP 402），来源经 PowerShell 直连官方站点抓取；飞书与钉钉部分改用本机 `lark-*` / `dws` 技能（对产品能力的权威描述）。
-
-- 优点：全部一手来源，无二手转述失真。
-- 局限：无法检索二手分析与失败案例，**行业争议面覆盖不足**。
-- 原始抓取页面与详细专题已删除（2026-12-05 精简），来源 URL 保留在各文档底部，需要细节时可重新抓取。
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) — portions adapted from
+[dsh-ee](https://github.com/hikariming/dsh-ee).
