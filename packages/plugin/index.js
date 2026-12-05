@@ -31,6 +31,9 @@ export function apply(ctx, config) {
     ['memory', () => import('./src/memory/index.js')],
     ['approval', () => import('./src/approval/index.js')],
     ['lifecycle', () => import('./src/lifecycle/index.js')],
+    // Loaded last: it reads the gate and memory the others mount, and it is the surface the
+    // person actually sees. A panel without them is a degraded panel, not a broken one.
+    ['panel', () => import('./src/panel/index.js')],
   ];
 
   for (const [id, load] of subsystems) {

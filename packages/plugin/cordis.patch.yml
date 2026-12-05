@@ -1,38 +1,43 @@
 - insert:
     - id: troth
       name: '@troth/plugin'
-      config: {}
       # ─────────────────────────────────────────────────────────────────────────────
-      # Classification rules are REQUIRED before the agent can do anything.
-      #
-      # The gate classifies only what a rule names. An unclassified tool is counted as the most
-      # severe action and the most severe data class, then handed back to the person. That is
-      # deliberate: inferring risk from a tool's name would be a guess, and a guess is how an
-      # unclassified tool slips through as "just a read".
+      # Classification rules. The gate classifies only what a rule names; an unclassified tool
+      # is counted as the most severe action and the most severe data class, then handed back
+      # to the person. That is deliberate — inferring risk from a tool's name would be a guess,
+      # and a guess is how an unclassified tool slips through as "just a read".
       #
       # Handback tools (troth_report_done, troth_start_task, ask_user_question) are exempt and
-      # always reach the person — the agent can always report, ask, and stop.
+      # always reach the person. The agent can always report, ask, and stop.
       #
-      # Uncomment and adapt. `action`: read | write | send | execute.
-      # `data`: public | internal | confidential | restricted.
-      # `tool` may be a string, a RegExp, or a predicate.
+      # DEVELOPMENT SET — narrow on purpose. `agentLevel: 3` is the trusted tier; at 1 an
+      # `internal` read scores 6 and queues, at 3 it scores 2 and runs. Widen deliberately.
       #
-      # config:
-      #   approval:
-      #     agentLevel: 1          # 1 probation · 2 standard · 3 trusted
-      #     rules:
-      #       - tool: read
-      #         action: read
-      #         data: internal
-      #       - tool: grep
-      #         action: read
-      #         data: internal
-      #       - tool: write
-      #         action: write
-      #         data: confidential
-      #       - tool: pwsh
-      #         action: execute
-      #         data: confidential
-      #
-      # Anything not listed stays unknown and is handed back. Start narrow and widen.
+      # Consequence of the design: `send` and `execute` are NEVER automatic at any level
+      # (NEVER_LIGHT pins them to heavy). pwsh therefore queues on every call and needs the
+      # person's approval — "outbound and executed work is never automatic" is the point.
       # ─────────────────────────────────────────────────────────────────────────────
+      config:
+        approval:
+          agentLevel: 3
+          rules:
+            # Read-only inspection
+            - { tool: read,                 action: read,    data: internal }
+            - { tool: grep,                 action: read,    data: internal }
+            - { tool: glob,                 action: read,    data: internal }
+            - { tool: cordis_inspect_list,  action: read,    data: internal }
+            - { tool: cordis_inspect_query, action: read,    data: internal }
+            - { tool: job_list,             action: read,    data: internal }
+            - { tool: job_output,           action: read,    data: internal }
+            # Writes stay local; `internal` keeps them light at level 3
+            - { tool: write,                action: write,   data: internal }
+            - { tool: edit,                 action: write,   data: internal }
+            # Execution always queues for approval
+            - { tool: pwsh,                 action: execute, data: internal }
+            # Verification only: looking at the GUI to confirm the panel renders. Read-only
+            # browser surfaces — clicking and typing are deliberately left unclassified.
+            - { tool: browser_open,         action: read,    data: internal }
+            - { tool: browser_navigate,     action: read,    data: internal }
+            - { tool: browser_screenshot,   action: read,    data: internal }
+            - { tool: browser_get_text,     action: read,    data: internal }
+            - { tool: browser_get_html,     action: read,    data: internal }
