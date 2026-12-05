@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Troth",
+    "description": "让你的 Agent 有身份、有可读可改的记忆、有审批闸门。任务做完会报告，想做下一件会先问。",
+    "detail": "docs/DETAIL.md"
+  }
+}

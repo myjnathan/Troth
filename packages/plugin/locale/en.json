@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Troth",
+    "description": "Gives your agent an identity, a memory you can read and edit, and an approval gate. Reports when a task is done and asks before starting the next one.",
+    "detail": "docs/DETAIL.md"
+  }
+}

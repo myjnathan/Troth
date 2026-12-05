@@ -1,0 +1,4 @@
+- insert:
+    - id: troth
+      name: '@troth/plugin'
+      config: {}

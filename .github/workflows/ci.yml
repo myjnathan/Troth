@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # node:sqlite needs 22.5+. It is experimental on 22 — the warning is expected and
+        # must not fail the build, so tests run without --throw-deprecation.
+        node: ['22.x', '24.x']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Syntax check
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+
+      # The bundle declares its locale files and icon through package.json exports. A
+      # missing file there is invisible until the plugin is installed, so check it here.
+      - name: Bundle manifest is self-consistent
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("packages/plugin/package.json", "utf8"));
+            const missing = [];
+            for (const [name, target] of Object.entries(pkg.exports)) {
+              const probe = target.replace("*", "en");
+              if (!fs.existsSync("packages/plugin/" + probe.replace(/^\.\//, ""))) {
+                missing.push(name + " -> " + target);
+              }
+            }
+            for (const f of ["locale/en.json", "locale/zh.json"]) {
+              const p = "packages/plugin/" + f;
+              if (!fs.existsSync(p)) { missing.push(f); continue; }
+              const meta = JSON.parse(fs.readFileSync(p, "utf8")).meta;
+              if (!meta.title || !meta.description) missing.push(f + ": missing meta.title/description");
+              if (meta.detail && !fs.existsSync("packages/plugin/" + meta.detail)) missing.push(f + ": detail " + meta.detail);
+            }
+            const icon = "packages/plugin/icon.svg";
+            if (!fs.existsSync(icon)) missing.push("icon.svg");
+            else if (fs.statSync(icon).size > 256 * 1024) missing.push("icon.svg exceeds 256 KiB");
+            if (missing.length) { console.error(missing.join("\n")); process.exit(1); }
+            console.log("manifest OK");
+          '

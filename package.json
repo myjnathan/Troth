@@ -1,0 +1,17 @@
+{
+  "name": "troth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cross-harness identity, memory, and accountability layer for personal agents.",
+  "scripts": {
+    "test": "node --test \"packages/plugin/test/**/*.test.js\"",
+    "test:memory": "node --test \"packages/plugin/test/memory/*.test.js\"",
+    "test:approval": "node --test \"packages/plugin/test/approval/*.test.js\"",
+    "test:lifecycle": "node --test \"packages/plugin/test/lifecycle/*.test.js\"",
+    "check": "node --check packages/plugin/index.js && node --check packages/plugin/src/config.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
