@@ -1,0 +1,486 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troth — 让人敢把事交出去的 Agent</title>
+<style>
+  :root {
+    --paper: #f7f5f0;
+    --ink: #16202b;
+    --ink-2: #4a5560;
+    --ink-3: #8a939c;
+    --rule: #d9d5cc;
+    --rule-2: #e8e4db;
+    --accent: #1d4e6b;
+    --accent-soft: #e3ecf1;
+    --warn: #b3541e;
+    --warn-soft: #f6e9df;
+    --ok: #2f6b4f;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Hiragino Sans GB", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 56px 32px 88px; }
+
+  /* ── 排版基元 ── */
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  h1 {
+    font-size: 40px; line-height: 1.25; margin: 14px 0 0;
+    font-weight: 700; letter-spacing: -.01em;
+  }
+  h2 {
+    font-size: 21px; margin: 0 0 6px; font-weight: 650;
+    letter-spacing: -.005em;
+  }
+  .lede { font-size: 17px; color: var(--ink-2); margin: 16px 0 0; max-width: 46em; }
+  .sub { color: var(--ink-2); margin: 0 0 22px; max-width: 52em; }
+  section { margin-top: 64px; }
+  .sec-head { border-top: 2px solid var(--ink); padding-top: 14px; margin-bottom: 24px; }
+  .sec-head .n { font-family: var(--mono); font-size: 11px; color: var(--ink-3); letter-spacing: .1em; }
+  code, .mono { font-family: var(--mono); font-size: .88em; }
+
+  /* ── Hero ── */
+  .hero { border-bottom: 1px solid var(--rule); padding-bottom: 40px; }
+  .hero .pos {
+    margin-top: 22px; padding: 14px 18px;
+    background: var(--accent-soft); border-left: 3px solid var(--accent);
+    font-size: 15.5px; max-width: 46em;
+  }
+  .hero .pos b { color: var(--accent); }
+
+  /* ── 三问 ── */
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+  .trio > div { background: var(--paper); padding: 20px 22px; }
+  .trio .q { font-size: 19px; font-weight: 650; margin-bottom: 6px; }
+  .trio .a { color: var(--ink-2); font-size: 14px; }
+  .trio .mark { font-family: var(--mono); font-size: 11px; color: var(--ink-3); letter-spacing: .08em; }
+
+  /* ── 能力卡 ── */
+  .caps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+  .cap { border: 1px solid var(--rule); padding: 18px 16px; background: #fff; }
+  .cap .no { font-family: var(--mono); font-size: 11px; color: var(--accent); font-weight: 700; letter-spacing: .08em; }
+  .cap .t { font-weight: 650; margin: 6px 0 6px; font-size: 15.5px; }
+  .cap .d { font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+  .cap.core { border-color: var(--accent); border-width: 2px; padding: 17px 15px; }
+  .cap.core .no { color: var(--accent); }
+
+  /* ── 两栏前提 ── */
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .prem { border-top: 3px solid var(--ink); padding-top: 16px; }
+  .prem.attn { border-top-color: var(--warn); }
+  .prem h3 { font-size: 17px; margin: 0 0 8px; font-weight: 650; }
+  .prem p { margin: 0 0 12px; color: var(--ink-2); font-size: 14.5px; }
+  .prem ul { margin: 0; padding-left: 1.15em; }
+  .prem li { margin-bottom: 6px; font-size: 14.5px; }
+  .prem li b { font-weight: 650; }
+
+  /* ── 矩阵 ── */
+  .matrix { border-collapse: collapse; width: 100%; margin-top: 14px; font-size: 13.5px; }
+  .matrix th, .matrix td { border: 1px solid var(--rule); padding: 10px 12px; text-align: left; }
+  .matrix th { font-weight: 600; background: #fff; font-size: 12.5px; color: var(--ink-2); }
+  .matrix td.hd { font-weight: 600; background: #fff; white-space: nowrap; }
+  .cell-auto { color: var(--ok); }
+  .cell-queue { background: var(--warn-soft); color: var(--warn); font-weight: 650; }
+  .cell-break { background: var(--warn); color: #fff; font-weight: 650; }
+
+  /* ── 价值表 ── */
+  table.v { border-collapse: collapse; width: 100%; font-size: 14px; }
+  table.v th, table.v td { border-bottom: 1px solid var(--rule-2); padding: 13px 14px; text-align: left; vertical-align: top; }
+  table.v th { font-size: 12px; color: var(--ink-3); font-weight: 600; letter-spacing: .04em; border-bottom: 1px solid var(--rule); }
+  table.v td:first-child { font-weight: 650; white-space: nowrap; width: 1%; }
+  table.v .pay { color: var(--ink-2); }
+
+  /* ── 边界 ── */
+  .nots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .not { border: 1px dashed var(--rule); padding: 14px 14px; font-size: 13.5px; color: var(--ink-2); }
+  .not b { display: block; color: var(--ink); font-size: 14.5px; margin-bottom: 3px; font-weight: 650; }
+
+  /* ── 流程 ── */
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--rule); }
+  .step { padding: 18px 18px; border-right: 1px solid var(--rule); position: relative; }
+  .step:last-child { border-right: 0; }
+  .step .k { font-family: var(--mono); font-size: 11px; color: var(--ink-3); letter-spacing: .08em; }
+  .step .t { font-weight: 650; margin: 4px 0 6px; }
+  .step .d { font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+  .step .exit { font-size: 12.5px; color: var(--accent); margin-top: 8px; font-weight: 600; }
+
+  .fig { margin: 0; }
+  .fig svg { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--rule); }
+  .fig figcaption { font-size: 13px; color: var(--ink-3); margin-top: 10px; }
+
+  footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-3); }
+  footer a { color: var(--accent); }
+
+  @media (max-width: 860px) {
+    .caps, .nots { grid-template-columns: repeat(2, 1fr); }
+    .two, .trio, .steps { grid-template-columns: 1fr; }
+    .step { border-right: 0; border-bottom: 1px solid var(--rule); }
+    h1 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ══════════ HERO ══════════ -->
+  <header class="hero">
+    <div class="eyebrow">Troth · 2026-12-05</div>
+    <h1>让人敢把事交出去的 Agent</h1>
+    <p class="lede">
+      Agent 越来越能干，但人不敢把真的事交给它。<br>
+      不敢，不是因为不够聪明，是因为交出去之后<strong>看不见、拦不住、收不回</strong>——还有，它会不会一直来烦你。
+    </p>
+    <div class="pos">
+      <b>跨 harness 的 Agent 身份、记忆与责任层。</b>
+      让企业员工的 Agent 有身份、有记忆、可问责、可撤销——不管他用的是 DSH、Claude Code 还是别的。
+    </div>
+  </header>
+
+  <!-- ══════════ 1 · 三个不敢 ══════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="n">01</div>
+      <h2>三个不敢，三个解法</h2>
+    </div>
+    <div class="trio">
+      <div>
+        <div class="mark">看不见</div>
+        <div class="q">它在干什么？</div>
+        <div class="a">每个动作都进哈希链：谁、什么时候、基于什么批准。记动作与决定，<strong>不记对话内容</strong>。</div>
+      </div>
+      <div>
+        <div class="mark">拦不住</div>
+        <div class="q">它要干的事我不认？</div>
+        <div class="a">后果决定要不要问，紧迫度决定立刻打断还是排队。<strong>闸门在服务端</strong>，改本地插件绕不过。</div>
+      </div>
+      <div>
+        <div class="mark">收不回</div>
+        <div class="q">它记了什么？</div>
+        <div class="a">记忆可读、可改、可失效、可删。个人记忆默认对管理员不可见。撤销是随时可用的能力。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 2 · 核心架构图 ══════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="n">02</div>
+      <h2>做出来的是什么</h2>
+      <p class="sub">一个 Agent，跨三个工具。客户端不可信，所以闸门在服务端。</p>
+    </div>
+
+    <figure class="fig">
+      <svg viewBox="0 0 1080 600" role="img" aria-label="Troth 架构：员工的一个 Agent 跨 DSH、Claude Code 等多个 harness 存在，客户端通过三个接口连到薄服务端">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" fill="#8a939c"/>
+          </marker>
+          <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" fill="#1d4e6b"/>
+          </marker>
+        </defs>
+
+        <!-- ── 客户端区域底 ── -->
+        <rect x="16" y="16" width="1048" height="392" fill="#fbfaf7" stroke="#e8e4db"/>
+        <text x="34" y="42" font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#8a939c" letter-spacing="1.4">员工机器 · 客户端（不可信）</text>
+
+        <!-- 员工 -->
+        <rect x="34" y="182" width="108" height="76" fill="#fff" stroke="#d9d5cc"/>
+        <text x="88" y="215" text-anchor="middle" font-size="16" font-weight="650" fill="#16202b">员工</text>
+        <text x="88" y="238" text-anchor="middle" font-size="12" fill="#8a939c">委托 · 确认</text>
+
+        <!-- 员工 → Agent -->
+        <line x1="142" y1="220" x2="196" y2="220" stroke="#8a939c" stroke-width="1.4" marker-end="url(#ar)"/>
+
+        <!-- Agent 主体 -->
+        <rect x="200" y="76" width="300" height="288" fill="#fff" stroke="#1d4e6b" stroke-width="2.5"/>
+        <text x="220" y="106" font-size="17" font-weight="700" fill="#1d4e6b">我的 Agent</text>
+        <text x="220" y="126" font-size="11.5" fill="#8a939c">跨工具存在 · 身份不变 · 记忆连续</text>
+
+        <rect x="220" y="142" width="260" height="44" fill="#e3ecf1"/>
+        <text x="234" y="162" font-size="13.5" font-weight="650" fill="#16202b">身份</text>
+        <text x="466" y="162" text-anchor="end" font-size="12" fill="#4a5560">是谁的 · 替谁 · 权限从哪来</text>
+
+        <rect x="220" y="194" width="260" height="44" fill="#e3ecf1"/>
+        <text x="234" y="214" font-size="13.5" font-weight="650" fill="#16202b">记忆</text>
+        <text x="466" y="214" text-anchor="end" font-size="12" fill="#4a5560">可读可改 · 会过期 · 可删</text>
+
+        <rect x="220" y="246" width="260" height="44" fill="#e3ecf1"/>
+        <text x="234" y="266" font-size="13.5" font-weight="650" fill="#16202b">责任</text>
+        <text x="466" y="266" text-anchor="end" font-size="12" fill="#4a5560">每个动作追得到人</text>
+
+        <rect x="220" y="298" width="260" height="44" fill="#e3ecf1"/>
+        <text x="234" y="318" font-size="13.5" font-weight="650" fill="#16202b">撤销</text>
+        <text x="466" y="318" text-anchor="end" font-size="12" fill="#4a5560">随时收回 · 离职可处置</text>
+
+        <!-- 三个 harness -->
+        <rect x="628" y="76" width="190" height="72" fill="#fff" stroke="#d9d5cc"/>
+        <text x="723" y="108" text-anchor="middle" font-size="15" font-weight="650" fill="#16202b">DSH</text>
+        <text x="723" y="130" text-anchor="middle" font-size="12" fill="#8a939c">首发</text>
+
+        <rect x="628" y="184" width="190" height="72" fill="#fff" stroke="#d9d5cc"/>
+        <text x="723" y="216" text-anchor="middle" font-size="15" font-weight="650" fill="#16202b">Claude Code</text>
+        <text x="723" y="238" text-anchor="middle" font-size="12" fill="#8a939c">后续</text>
+
+        <rect x="628" y="292" width="190" height="72" fill="#fff" stroke="#d9d5cc" stroke-dasharray="5 4"/>
+        <text x="723" y="324" text-anchor="middle" font-size="15" font-weight="650" fill="#16202b">其他</text>
+        <text x="723" y="346" text-anchor="middle" font-size="12" fill="#8a939c">Cursor · Codex · …</text>
+
+        <!-- Agent → harness -->
+        <line x1="500" y1="172" x2="622" y2="112" stroke="#1d4e6b" stroke-width="1.6" marker-end="url(#arA)"/>
+        <line x1="500" y1="220" x2="622" y2="220" stroke="#1d4e6b" stroke-width="1.6" marker-end="url(#arA)"/>
+        <line x1="500" y1="268" x2="622" y2="328" stroke="#1d4e6b" stroke-width="1.6" marker-end="url(#arA)"/>
+
+        <!-- 同一性标注 -->
+        <rect x="846" y="176" width="186" height="88" fill="#f6e9df" stroke="#b3541e"/>
+        <text x="862" y="200" font-size="12.5" font-weight="650" fill="#b3541e">换工具不换 Agent</text>
+        <text x="862" y="222" font-size="12" fill="#4a5560">同一身份</text>
+        <text x="862" y="240" font-size="12" fill="#4a5560">同一记忆</text>
+        <text x="862" y="258" font-size="12" fill="#4a5560">同一授权</text>
+
+        <!-- 信任边界 -->
+        <line x1="16" y1="430" x2="1064" y2="430" stroke="#b3541e" stroke-width="1.6" stroke-dasharray="7 5"/>
+        <rect x="396" y="418" width="288" height="24" fill="#f7f5f0"/>
+        <text x="540" y="435" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#b3541e" letter-spacing="1.2">信任边界 · 闸门在这一侧</text>
+
+        <!-- 服务端 -->
+        <rect x="16" y="462" width="1048" height="122" fill="#e3ecf1" stroke="#1d4e6b" stroke-width="2"/>
+        <text x="34" y="488" font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#1d4e6b" letter-spacing="1.4">薄服务端 · 只做三件事</text>
+
+        <rect x="34" y="502" width="320" height="66" fill="#fff" stroke="#1d4e6b"/>
+        <text x="52" y="528" font-size="14.5" font-weight="650" fill="#16202b">身份签发</text>
+        <text x="52" y="550" font-size="12" fill="#4a5560">令牌类型决定信任等级</text>
+
+        <rect x="378" y="502" width="320" height="66" fill="#fff" stroke="#1d4e6b"/>
+        <text x="396" y="528" font-size="14.5" font-weight="650" fill="#16202b">审计收集</text>
+        <text x="396" y="550" font-size="12" fill="#4a5560">哈希链 · 可离线验真</text>
+
+        <rect x="722" y="502" width="320" height="66" fill="#fff" stroke="#1d4e6b"/>
+        <text x="740" y="528" font-size="14.5" font-weight="650" fill="#16202b">撤销与策略下发</text>
+        <text x="740" y="550" font-size="12" fill="#4a5560">远程吊销 · 离职处置</text>
+      </svg>
+      <figcaption>
+        客户端只负责体验，服务端负责可信。员工改本地插件、或换别的 harness 接入，拿到的令牌会自动降级为「每笔写操作都要人确认」——绕不过去。
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- ══════════ 3 · 五件事 ══════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="n">03</div>
+      <h2>产品本体：五件事</h2>
+      <p class="sub">前五项是护城河——它们是「Agent 作为责任实体」这件事，大厂和同类平台都没做。</p>
+    </div>
+    <div class="caps">
+      <div class="cap core">
+        <div class="no">01</div>
+        <div class="t">身份与委托</div>
+        <div class="d">这个 Agent 是谁的、替谁办事、权限从哪来。蓝图预授权，实例不能自己申请。</div>
+      </div>
+      <div class="cap core">
+        <div class="no">02</div>
+        <div class="t">记忆与学习</div>
+        <div class="d">个人记忆私有，团队记忆审核后生效。可读、可改、会过期、可删。</div>
+      </div>
+      <div class="cap core">
+        <div class="no">03</div>
+        <div class="t">后果分级</div>
+        <div class="d">后果决定要不要问，紧迫度决定立刻打断还是排队。批准绑定精确条款，至多执行一次。</div>
+      </div>
+      <div class="cap core">
+        <div class="no">04</div>
+        <div class="t">协作与沟通</div>
+        <div class="d">团队任务板、可被 @、有署名。只能 delegate 不能当 owner，<strong>永不冒充本人</strong>。</div>
+      </div>
+      <div class="cap core">
+        <div class="no">05</div>
+        <div class="t">「需要你」</div>
+        <div class="d">跨工具的统一决策队列。Agent 等待，不打断；主线不被审批阻塞。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 4 · 两个前提 ══════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="n">04</div>
+      <h2>两个设计前提</h2>
+    </div>
+    <div class="two">
+      <div class="prem">
+        <h3>插件不可信</h3>
+        <p>插件跑在员工自己的 profile 里，<strong>安装它的人就是这台机器的管理员</strong>。所以身份、审计、撤销这三件事插件自己证明不了。</p>
+        <ul>
+          <li><b>客户端只做体验</b>——审批卡在本地弹，但真正的闸门在服务端</li>
+          <li><b>令牌类型决定信任等级</b>——判定只看令牌属性，不看请求头</li>
+          <li><b>不可信客户端自动降级</b>——不认审批钩子的，每笔写操作都要人确认</li>
+        </ul>
+      </div>
+      <div class="prem attn">
+        <h3>注意力是预算</h3>
+        <p>大多数 Agent 产品假设人的注意力免费且随时可用。我们按相反的假设设计：<strong>注意力是唯一真正稀缺的资源。</strong></p>
+        <ul>
+          <li><b>需要决策时它等待，不打断</b>——打断消耗注意力，排队不消耗</li>
+          <li><b>主线不被审批阻塞</b>——一个任务等审批，其他继续跑</li>
+          <li><b>打断次数可见</b>——每周打断你五十次的 Agent 是失败的，不管它多能干</li>
+        </ul>
+        <table class="matrix">
+          <tr><th></th><th>不紧迫</th><th>紧迫</th></tr>
+          <tr><td class="hd">后果轻</td><td class="cell-auto">自动做</td><td class="cell-auto">自动做</td></tr>
+          <tr><td class="hd">后果重</td><td class="cell-queue">排队，不打断</td><td class="cell-break">立刻打断</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 5 · 分层义务 ══════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="n">05</div>
+      <h2>不是「服务谁」的二选一</h2>
+      <p class="sub">Agent 在边界内服务它的委托人。<strong>权限 = 个人授权 ∩ 组织义务 ∩ 法律底线。</strong></p>
+    </div>
+    <figure class="fig">
+      <svg viewBox="0 0 1080 286" role="img" aria-label="三层义务模型：法律、组织规则、个人；权限是三者交集">
+        <rect x="16" y="14" width="1048" height="62" fill="#fff" stroke="#16202b" stroke-width="2"/>
+        <text x="40" y="42" font-size="15" font-weight="700" fill="#16202b">第 3 层 · 法律</text>
+        <text x="40" y="63" font-size="13" fill="#4a5560">谁都越不过 —— 自报是 Agent · 不做形象声音克隆 · 输出标识</text>
+        <text x="1044" y="50" text-anchor="end" font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#8a939c">COMPLIANCE.md</text>
+
+        <rect x="16" y="92" width="1048" height="62" fill="#fff" stroke="#1d4e6b" stroke-width="2"/>
+        <text x="40" y="120" font-size="15" font-weight="700" fill="#1d4e6b">第 2 层 · 组织规则</text>
+        <text x="40" y="141" font-size="13" fill="#4a5560">员工本人接受过的约束 —— 不能外发机密 · 不能越权 · 写作用域只收紧</text>
+        <text x="1044" y="128" text-anchor="end" font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#8a939c">蓝图 · 策略</text>
+
+        <rect x="16" y="170" width="1048" height="62" fill="#fff" stroke="#8a939c" stroke-width="2"/>
+        <text x="40" y="198" font-size="15" font-weight="700" fill="#16202b">第 1 层 · 个人</text>
+        <text x="40" y="219" font-size="13" fill="#4a5560">本人的意图与利益 —— 个人记忆私有 · 以自己的名义说话</text>
+        <text x="1044" y="206" text-anchor="end" font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#8a939c">委托人</text>
+
+        <rect x="16" y="246" width="1048" height="28" fill="#f6e9df"/>
+        <text x="540" y="265" text-anchor="middle" font-size="12.5" font-weight="650" fill="#b3541e">三层冲突时，Agent 必须把冲突摆出来 —— 不能静默选一边</text>
+      </svg>
+      <figcaption>
+        「这件事你让我做，但公司规则不允许。这两个我没法同时满足。」—— 这一句话是信任的支点。静默裁决一次，前面所有设计都白费。
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- ══════════ 6 · 业务呈现 ══════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="n">06</div>
+      <h2>业务呈现：谁买什么</h2>
+      <p class="sub">付费方是企业，不是员工。身份、审批、审计、离职处置都是企业需求，而且只有企业有预算和合规强制力。</p>
+    </div>
+    <table class="v">
+      <tr><th>参与者</th><th>得到什么</th><th>付出什么</th></tr>
+      <tr>
+        <td>员工</td>
+        <td>一个跨工具连续、记得住、关键事会先问、<strong>不乱打断</strong>的 Agent</td>
+        <td class="pay">接受公司的边界约束</td>
+      </tr>
+      <tr>
+        <td>企业</td>
+        <td>员工用 AI 干活而公司管得住：可追溯、可撤销、离职可处置</td>
+        <td class="pay">平台费（按规模分档）+ 席位费（按 Agent 实例数）</td>
+      </tr>
+      <tr>
+        <td>Harness</td>
+        <td>不需要自己实现身份 / 记忆 / 治理</td>
+        <td class="pay">接入我们的协议</td>
+      </tr>
+      <tr>
+        <td>企业系统</td>
+        <td>只有一个受控入口，不必给每个 Agent 发凭据</td>
+        <td class="pay">接入一次</td>
+      </tr>
+    </table>
+    <p class="sub" style="margin-top:16px">
+      <strong>客户为什么愿意付</strong>：不是「想要」，是「必须」。员工已经在自发用 AI，公司要么禁（禁不住），要么管（需要工具）。合规驱动型采购，有预算科目。<br>
+      交付形态：私有化部署，单二进制 + 一个数据库，零中间件。
+    </p>
+  </section>
+
+  <!-- ══════════ 7 · 边界 ══════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="n">07</div>
+      <h2>不做</h2>
+      <p class="sub">只做一件事：Agent 作为责任实体的身份、记忆、责任、撤销——并让它跨 harness 存在。</p>
+    </div>
+    <div class="nots">
+      <div class="not"><b>模型网关</b>别人在做。我们只管「谁在用、什么身份」，不管「流量去哪」。</div>
+      <div class="not"><b>MCP 网关</b>别人在做。我们复用 MCP，不建网关。</div>
+      <div class="not"><b>npm 源 / 插件市场</b>别人在做。</div>
+      <div class="not"><b>知识库 / 检索</b>别人在做。</div>
+      <div class="not"><b>通用聊天助手</b>模型厂商的免费功能，打不过。</div>
+    </div>
+    <p class="sub" style="margin-top:18px">
+      产品边界（来自立意）：不做数字人、声音、形象 · 不做情感陪伴 · 不做看不见的记忆 · 不用「聪明」换掉「可控」 · 不做无人负责的自动。
+    </p>
+  </section>
+
+  <!-- ══════════ 8 · 路径 ══════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="n">08</div>
+      <h2>怎么走到那</h2>
+      <p class="sub">顺序不能反。先做岗位 Agent 再找「好用」，是拿着锤子找钉子。</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="k">阶段一</div>
+        <div class="t">产品验证</div>
+        <div class="d">DSH + 自用私人 Agent，无服务端。先把「好用」到底是什么搞清楚。</div>
+        <div class="exit">出口：你自己天天用</div>
+      </div>
+      <div class="step">
+        <div class="k">阶段二</div>
+        <div class="t">可交付</div>
+        <div class="d">薄服务端（身份签发 / 审计 / 撤销）+ 岗位 Agent 外壳。</div>
+        <div class="exit">出口：一个真实部门能用</div>
+      </div>
+      <div class="step">
+        <div class="k">阶段三</div>
+        <div class="t">跨 harness</div>
+        <div class="d">协议稳定，接 Claude Code。换工具，Agent 跟着走。</div>
+        <div class="exit">出口：非 DSH 的真实客户端</div>
+      </div>
+      <div class="step">
+        <div class="k">阶段四</div>
+        <div class="t">企业化</div>
+        <div class="d">治理台、例外、报表、合规四件套。</div>
+        <div class="exit">出口：客户能自己管</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    详细设计见 <a href="docs/PHILOSOPHY.md">立意</a> ·
+    <a href="docs/BUSINESS-ARCHITECTURE.md">业务架构</a> ·
+    <a href="docs/ARCHITECTURE.md">技术架构</a> ·
+    <a href="docs/COMPLIANCE.md">合规清单</a>。<br>
+    三份架构文档的正文只说我们的决定，来源统一标注在各文档底部的「参考来源」节。
+  </footer>
+
+</div>
+</body>
+</html>
