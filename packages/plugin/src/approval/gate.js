@@ -19,6 +19,27 @@ const ERROR_NAME = 'TrothApprovalError';
 const HAND_BACK = ' Handed back to the user; do not retry and do not route around the gate.';
 
 /**
+ * Tools whose purpose is to hand control back to the person. A gate that can deny these has
+ * trapped the agent: it cannot report, cannot ask, cannot stop.
+ *
+ * Principle 3 says stop and hand back. That only works if handing back is always possible, so
+ * these are exempt from the classification handback — not configurable, because the exemption
+ * is what makes the handback itself a usable escape. Denying them is not safety; it is a locked
+ * door with the key inside.
+ *
+ * - `troth_report_done`, `ask_user_question` — pure handback. Reporting and asking are not work
+ *   done behind the person's back, and blocking them removes the agent's only way out.
+ * - `troth_start_task` — the mechanism for asking to begin the next task (F2). It must reach
+ *   the person as a request, never as a denial: a denial here would mean the agent can neither
+ *   continue nor ask to continue.
+ */
+const HANDBACK_ROUTES = new Map([
+  ['troth_report_done', 'auto'],
+  ['ask_user_question', 'auto'],
+  ['troth_start_task', 'queue'],
+]);
+
+/**
  * @param ctx     Cordis context. Only `approval` is used, and only at call time.
  * @param config  `config.approval`: { timeoutMs, agentLevel, agentLevels, rules, verifyInstruction,
  *                countInterruptions, clock }. `rules` is the classification table
@@ -59,10 +80,21 @@ export function createGate(ctx, config = {}) {
   async function decide(exec, next) {
     const tool = String(exec?.name ?? '');
     const args = exec?.arguments;
+
+    // Handback first, before any classification: an unclassified handback tool would score
+    // `beyond` and be denied, which is the one outcome that must never happen to it.
+    const forced = HANDBACK_ROUTES.get(tool);
+    if (forced === 'auto') {
+      counters.auto++;
+      return allow(next);
+    }
+
     const factors = resolveFactors({ tool, agentId: exec?.agent?.id, settings });
     const urgency = urgencyOf(args);
     const verdict = consequenceOf(factors);
-    const route = routeOf(verdict.consequence, urgency.urgent);
+    // A forced route overrides the consequence table but never the queue/interrupt choice: an
+    // urgent claim may still decide how the person is reached, just not whether they are asked.
+    const route = forced ?? routeOf(verdict.consequence, urgency.urgent);
 
     if (route === 'auto') {
       counters.auto++;

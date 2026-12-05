@@ -108,6 +108,14 @@ negotiable; the implementation is.
    agent, the design changes.
 3. **Session log ↔ memory** — the platform refuses unknown appended event types, so memory
    lives in its own store with only references in the session.
+4. **The gate must never trap the agent.** Verified by installing into a live profile: with
+   zero classification rules every tool scored `beyond` and was handed back — *including
+   `troth_report_done`*. The agent could neither continue nor tell the person why. Handback
+   tools (`troth_report_done`, `troth_start_task`, `ask_user_question`) are now exempt from
+   the classification handback, unconditionally. A fail-closed gate that blocks the exit is
+   not safety.
+
+   **Before installing a gate into a profile you are working in, verify the exit works.**
 
 ## 9. Reuse
 

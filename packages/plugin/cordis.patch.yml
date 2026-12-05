@@ -2,3 +2,37 @@
     - id: troth
       name: '@troth/plugin'
       config: {}
+      # ─────────────────────────────────────────────────────────────────────────────
+      # Classification rules are REQUIRED before the agent can do anything.
+      #
+      # The gate classifies only what a rule names. An unclassified tool is counted as the most
+      # severe action and the most severe data class, then handed back to the person. That is
+      # deliberate: inferring risk from a tool's name would be a guess, and a guess is how an
+      # unclassified tool slips through as "just a read".
+      #
+      # Handback tools (troth_report_done, troth_start_task, ask_user_question) are exempt and
+      # always reach the person — the agent can always report, ask, and stop.
+      #
+      # Uncomment and adapt. `action`: read | write | send | execute.
+      # `data`: public | internal | confidential | restricted.
+      # `tool` may be a string, a RegExp, or a predicate.
+      #
+      # config:
+      #   approval:
+      #     agentLevel: 1          # 1 probation · 2 standard · 3 trusted
+      #     rules:
+      #       - tool: read
+      #         action: read
+      #         data: internal
+      #       - tool: grep
+      #         action: read
+      #         data: internal
+      #       - tool: write
+      #         action: write
+      #         data: confidential
+      #       - tool: pwsh
+      #         action: execute
+      #         data: confidential
+      #
+      # Anything not listed stays unknown and is handed back. Start narrow and widen.
+      # ─────────────────────────────────────────────────────────────────────────────
